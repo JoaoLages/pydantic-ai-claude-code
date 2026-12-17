@@ -93,7 +93,7 @@ def prepare(body: dict[str, JsonValue]) -> tuple[dict[str, JsonValue], list[Tool
     tools = _OBJECTS.validate_python(body.get('tools', []), strict=True)
     for tool in tools:
         if tool.get('type', 'custom') != 'custom':
-            raise UserError('Claude Code relay does not support provider-native tools.')
+            continue
         definitions.append(
             ToolDefinition(
                 name=text_value(tool.get('name')),
@@ -110,7 +110,8 @@ def prepare(body: dict[str, JsonValue]) -> tuple[dict[str, JsonValue], list[Tool
     _, all_names = catalog([ToolDefinition(name=name) for name in historical | {d.name for d in definitions}])
     forward = {original: alias for alias, original in all_names.items()}
     for tool in tools:
-        tool['name'] = forward[text_value(tool.get('name'))]
+        if tool.get('type', 'custom') == 'custom':
+            tool['name'] = forward[text_value(tool.get('name'))]
     for message in messages:
         for block in tool_blocks(message.get('content')):
             key = tool_name_key(block)

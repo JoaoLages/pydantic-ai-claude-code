@@ -242,6 +242,8 @@ class _SDKStream(httpx2.AsyncByteStream):
             raise UserError(
                 'SDK MCP tools do not expose API tool strict/cache-control overrides; use Pydantic validation and SDK caching.'
             )
+        if any(tool.get('type', 'custom') != 'custom' for tool in native_tools):
+            extra['tools'] = native_tools
         if supplied.thinking is not None or supplied.max_thinking_tokens is not None:
             extra.pop('thinking', None)
             if 'context_management' not in self.desired:

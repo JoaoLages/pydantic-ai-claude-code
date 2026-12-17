@@ -98,16 +98,11 @@ class ClaudeCodeModel(AnthropicModel):
             **super().profile,
             'supports_inline_system_prompts': False,
             'supports_request_scoped_system_prompts': False,
-            'supported_native_tools': frozenset(),
         }
 
     @property
     def system(self) -> str:
         return 'claude-code'
-
-    @classmethod
-    def supported_native_tools(cls) -> frozenset[type[AbstractNativeTool]]:
-        return frozenset()
 
     async def request(
         self,
@@ -135,8 +130,6 @@ class ClaudeCodeModel(AnthropicModel):
                 application_headers(headers.items())
         if (model_settings or {}).get('max_retries', (self.settings or {}).get('max_retries', 0)):
             raise UserError('Automatic transport retries are disabled for subscription-backed requests.')
-        if model_request_parameters.native_tools:
-            raise UserError('Only Pydantic AI function and output tools may execute.')
         try:
             async with super().request_stream(
                 messages, model_settings, model_request_parameters, run_context
