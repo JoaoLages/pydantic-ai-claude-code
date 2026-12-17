@@ -198,6 +198,7 @@ class _SDKStream(httpx2.AsyncByteStream):
         self.complete = False
         self.started = False
         self.has_tools = False
+        self.called_by_own_name = False
         self.refused = False
         self.stop_reason: str | None = None
         self.result: ResultMessage | None = None
@@ -451,6 +452,16 @@ class _SDKStream(httpx2.AsyncByteStream):
                 raise quota from error
         raise error
 
+    def _stopped_at_own_name_call(self) -> bool:
+        # The CLI knows no tool by its own name, so it can't defer the call: it answers it with an error and stops at
+        # its one-turn limit. The response is complete by then, and Pydantic AI executes the call.
+        return (
+            self.called_by_own_name
+            and self.complete
+            and self.result is not None
+            and self.result.subtype == 'error_max_turns'
+        )
+
     async def _run(self) -> None:
         incoming: asyncio.Queue[Message | Exception | None] = asyncio.Queue()
         reader = asyncio.create_task(self._read_query(incoming))
@@ -460,13 +471,15 @@ class _SDKStream(httpx2.AsyncByteStream):
                 if message is None:
                     break
                 if isinstance(message, ResultError):
+                    if self._stopped_at_own_name_call():
+                        continue
                     self._raise_result_error(message)
                 if isinstance(message, Exception):
                     raise message
                 await self._message(message)
         finally:
             await self._join_reader(reader)
-        if self.result is not None and self.result.is_error:
+        if self.result is not None and self.result.is_error and not self._stopped_at_own_name_call():
             # Zero-exit CLI failures may supply only the SDK's typed message.
             self._raise_result_error(
                 ResultError('Claude SDK error: ' + json.dumps(asdict(self.result)), data=asdict(self.result))
@@ -494,9 +507,13 @@ class _SDKStream(httpx2.AsyncByteStream):
             block = _object(event.get('content_block'))
             if block.get('type') == 'tool_use':
                 name = _text(block.get('name'))
-                if name not in self.names:
-                    raise UnexpectedModelBehavior('SDK proposed an undeclared tool.')
-                block['name'] = self.names[name]
+                if name in self.names:
+                    block['name'] = self.names[name]
+                elif name in self.names.values():
+                    # Sent under its own name, beside a native tool.
+                    self.called_by_own_name = True
+                else:
+                    raise UnexpectedModelBehavior(f'SDK proposed an undeclared tool: {name}')
                 event['content_block'] = block
                 self.hold = self.has_tools = True
         elif kind == 'message_delta':

@@ -109,6 +109,10 @@ def prepare(body: dict[str, JsonValue]) -> tuple[dict[str, JsonValue], list[Tool
             historical.add(text_value(block.get(tool_name_key(block))))
     _, all_names = catalog([ToolDefinition(name=name) for name in historical | {d.name for d in definitions}])
     forward = {original: alias for alias, original in all_names.items()}
+    if any(tool.get('type', 'custom') != 'custom' for tool in tools):
+        # Native tools make the adapter send the whole tool list, so the function tools go in it under their own names,
+        # the ones a prompt calls them by, and not also as MCP tools, under names the list doesn't hold.
+        manifest, forward = [], {original: original for original in forward}
     for tool in tools:
         if tool.get('type', 'custom') == 'custom':
             tool['name'] = forward[text_value(tool.get('name'))]

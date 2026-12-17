@@ -25,7 +25,6 @@ from pydantic_ai.models import (
     check_allow_model_requests,
 )
 from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.native_tools import AbstractNativeTool
 from pydantic_ai.profiles import ModelProfileSpec, ToolAdditionMode, ToolDeferralMode
 from pydantic_ai.profiles.anthropic import AnthropicModelProfile
 from pydantic_ai.providers.anthropic import AnthropicProvider
